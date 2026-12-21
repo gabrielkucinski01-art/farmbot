@@ -1,4 +1,4 @@
-name: Build FarmBot Fabric 1.21.4
+name: FarmBot - Fabric 1.21.4 Build
 
 on:
   workflow_dispatch:
@@ -6,31 +6,57 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    name: Compile FarmBot
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      - name: Pobieranie projektu
+      - name: Download source code
         uses: actions/checkout@v4
 
-      - name: Instalacja Java 21
+      - name: Install Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
 
-      - name: Instalacja Gradle
+      - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.10.2'
+          gradle-version: '8.11.1'
 
-      - name: Kompilacja moda
-        run: gradle build
+      - name: Find project folder
+        id: project
+        shell: bash
+        run: |
+          if [ -f build.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f farmbot/build.gradle ]; then
+            echo "dir=farmbot" >> "$GITHUB_OUTPUT"
+          else
+            echo "ERROR: Nie znaleziono build.gradle!"
+            exit 1
+          fi
 
-      - name: Udostępnienie pliku JAR
+      - name: Build Fabric mod
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle --no-daemon clean build
+
+      - name: Check JAR
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          ls -lah build/libs/
+          test -n "$(find build/libs -maxdepth 1 -name '*.jar' -print -quit)"
+
+      - name: Upload compiled mod
         uses: actions/upload-artifact@v4
         with:
           name: FarmBot-Fabric-1.21.4
-          path: build/libs/*.jar
+          path: ${{ steps.project.outputs.dir }}/build/libs/*.jar
           if-no-files-found: error
